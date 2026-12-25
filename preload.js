@@ -12,6 +12,7 @@ const INVOKE_CHANNELS = new Set([
   "save-tts-audio",
   "cloud-upload",
   "cloud-download",
+  "cloud-flush",
   "cloud-progress",
   "picker-download",
   "picker-progress",

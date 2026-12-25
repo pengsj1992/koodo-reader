@@ -483,6 +483,26 @@ const getDBConnection = (dbName, storagePath, sqlStatement) => {
   return dbConnection[dbName];
 };
 const getSyncUtil = async (config, isUseCache = true) => {
+  if (config && config.service === "github") {
+    const GithubSyncUtil = require("./src/utils/main/github-sync-util");
+    const nextConfig = {
+      ...config,
+      storagePath: config.storagePath || dataPath,
+    };
+    const cached = syncUtilCache[config.service];
+    if (
+      !isUseCache ||
+      !cached ||
+      !cached.config ||
+      cached.config.token !== nextConfig.token ||
+      cached.config.repo !== nextConfig.repo ||
+      cached.config.branch !== nextConfig.branch
+    ) {
+      if (cached) cached.clearQueue();
+      syncUtilCache[config.service] = new GithubSyncUtil(nextConfig);
+    }
+    return syncUtilCache[config.service];
+  }
   if (!isUseCache || !syncUtilCache[config.service]) {
     const { SyncUtil } = await import("./src/assets/lib/kookit-extra.min.mjs");
     syncUtilCache[config.service] = new SyncUtil(config.service, config);
@@ -1336,6 +1356,14 @@ const createMainWin = () => {
   ipcMain.handle("cloud-close", async (event, config) => {
     removeSyncUtil(config);
     return "pong";
+  });
+
+  ipcMain.handle("cloud-flush", async (event, config) => {
+    const syncUtil = await getSyncUtil(config);
+    if (syncUtil && typeof syncUtil.flush === "function") {
+      return await syncUtil.flush();
+    }
+    return true;
   });
 
   ipcMain.handle("clear-tts", async (event, config) => {

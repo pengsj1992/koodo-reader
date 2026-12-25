@@ -1,5 +1,13 @@
 export const driveList = [
   {
+    label: "GitHub",
+    value: "github",
+    icon: "icon-github",
+    isPro: false,
+    support: ["desktop"],
+    scoped: false,
+  },
+  {
     label: "WebDAV",
     value: "webdav",
     icon: "icon-webdav",
@@ -165,6 +173,29 @@ interface DriveInputConfig {
   [key: string]: ConfigItem[];
 }
 export const driveInputConfig: DriveInputConfig = {
+  github: [
+    {
+      label: "Repository",
+      value: "repo",
+      type: "text",
+      required: true,
+      example: "your-name/koodo-sync-data",
+    },
+    {
+      label: "Branch",
+      value: "branch",
+      type: "text",
+      required: false,
+      example: "main",
+    },
+    {
+      label: "Personal access token",
+      value: "token",
+      type: "password",
+      required: true,
+      note: "Fine-grained token scoped to this repository with Contents: Read and write permission",
+    },
+  ],
   webdav: [
     {
       label: "Server address",

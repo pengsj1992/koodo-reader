@@ -184,6 +184,40 @@ class ConfigUtil {
       }
       let tokenConfig = await getCloudConfig(service);
 
+      if (service === "github") {
+        let result = await ipcRenderer.invoke("cloud-download", {
+          ...tokenConfig,
+          fileName: database + ".json",
+          service: service,
+          type: "config",
+          isTemp: true,
+          storagePath: getStorageLocation(),
+        });
+        if (!result) {
+          console.error("no database file");
+          return [];
+        }
+        let fs = window.electronAPI.fs;
+        let tempPath =
+          getStorageLocation() + "/config/temp-" + database + ".json";
+        if (!fs.existsSync(tempPath)) {
+          return [];
+        }
+        try {
+          let cloudRecords = JSON.parse(fs.readFileSync(tempPath, "utf-8"));
+          return Array.isArray(cloudRecords) ? cloudRecords : [];
+        } catch (error) {
+          console.error("Failed to parse GitHub database file:", error);
+          return [];
+        } finally {
+          try {
+            fs.unlinkSync(tempPath);
+          } catch (error) {
+            // ignore cleanup failure
+          }
+        }
+      }
+
       let result = await ipcRenderer.invoke("cloud-download", {
         ...tokenConfig,
         fileName: database + ".db",
@@ -229,15 +263,39 @@ class ConfigUtil {
     }
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
-      await ipcRenderer.invoke("close-database", {
-        dbName: type,
-        storagePath: getStorageLocation(),
-      });
       let service = ConfigService.getItem("defaultSyncOption");
       if (!service) {
         return;
       }
       let tokenConfig = await getCloudConfig(service);
+      if (service === "github") {
+        // GitHub stores database rows as readable JSON instead of binary
+        // SQLite files so git diffs and history stay meaningful.
+        let data = (await DatabaseService.getAllRecords(type)) || [];
+        if (type === "books") {
+          data = data.map((record) => ({ ...record, cover: "" }));
+        }
+        let fs = window.electronAPI.fs;
+        let configDir = getStorageLocation() + "/config";
+        if (!fs.existsSync(configDir)) {
+          fs.mkdirSync(configDir, { recursive: true });
+        }
+        fs.writeFileSync(
+          configDir + "/" + type + ".json",
+          JSON.stringify(data)
+        );
+        return await ipcRenderer.invoke("cloud-upload", {
+          ...tokenConfig,
+          fileName: type + ".json",
+          service: service,
+          type: "config",
+          storagePath: getStorageLocation(),
+        });
+      }
+      await ipcRenderer.invoke("close-database", {
+        dbName: type,
+        storagePath: getStorageLocation(),
+      });
 
       return await ipcRenderer.invoke("cloud-upload", {
         ...tokenConfig,

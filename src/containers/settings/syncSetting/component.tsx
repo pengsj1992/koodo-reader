@@ -162,7 +162,7 @@ const SyncSetting = () => {
       );
       return;
     }
-    if (!isAuthed) {
+    if (!isAuthed && targetDrive !== "github") {
       toast(t("Please upgrade to Pro to use this feature"));
       handleSetting(true);
       handleSettingMode("account");
@@ -311,7 +311,7 @@ const SyncSetting = () => {
     if (!newValue) {
       return;
     }
-    if (!isAuthed) {
+    if (!isAuthed && newValue !== "github") {
       toast(t("Please upgrade to Pro to use this feature"));
       handleSetting(true);
       handleSettingMode("account");
@@ -565,6 +565,19 @@ const SyncSetting = () => {
       } else {
         toast.error(i18n.t("Binding failed"), { id: "adding-sync-id" });
       }
+    } else if (settingDrive === "github") {
+      toast.loading(i18n.t("Adding"), { id: "adding-sync-id" });
+      let githubConfig = {
+        repo: (state.driveConfig.repo || "").trim(),
+        branch: (state.driveConfig.branch || "main").trim() || "main",
+        token: (state.driveConfig.token || "").trim(),
+      };
+      // Store GitHub credentials locally via TokenService (safeStorage in
+      // Electron) instead of Koodo's server-side token encryption.
+      await TokenService.setToken("github_token", JSON.stringify(githubConfig));
+      ConfigService.setListConfig(settingDrive, "dataSourceList");
+      toast.success(i18n.t("Binding successful"), { id: "adding-sync-id" });
+      isBound = true;
     } else {
       let res = await onSyncCallback(settingDrive, state.driveConfig.token);
       isBound = res?.code === 200;
@@ -579,7 +592,7 @@ const SyncSetting = () => {
       });
     }
     if (
-      isAuthed &&
+      (isAuthed || settingDrive === "github") &&
       !ConfigService.getItem("defaultSyncOption") &&
       settingDrive !== "microsoft_exp"
     ) {
@@ -781,7 +794,8 @@ const SyncSetting = () => {
             fontWeight: 500,
           }}
         >
-          {settingDrive === "webdav" ||
+          {settingDrive === "github" ||
+          settingDrive === "webdav" ||
           settingDrive === "docker" ||
           settingDrive === "ftp" ||
           settingDrive === "sftp" ||
@@ -943,6 +957,7 @@ const SyncSetting = () => {
                   }
                 }
                 if (
+                  settingDrive === "github" ||
                   settingDrive === "webdav" ||
                   settingDrive === "docker" ||
                   settingDrive === "ftp" ||
@@ -1004,7 +1019,8 @@ const SyncSetting = () => {
                   <Trans>Authorize</Trans>
                 </div>
               )}
-              {(settingDrive === "webdav" ||
+              {(settingDrive === "github" ||
+                settingDrive === "webdav" ||
                 settingDrive === "docker" ||
                 settingDrive === "ftp" ||
                 settingDrive === "sftp" ||
@@ -1236,8 +1252,15 @@ const SyncSetting = () => {
         </select>
       </div>
 
-      {isAuthed && renderSwitchOption(syncSettingList)}
-      {isAuthed && (
+      {(isAuthed || defaultSyncOption === "github") &&
+        renderSwitchOption(
+          defaultSyncOption === "github"
+            ? syncSettingList.filter(
+                (item) => item.propName !== "isEnableKoodoSync"
+              )
+            : syncSettingList
+        )}
+      {(isAuthed || defaultSyncOption === "github") && (
         <>
           <div className="setting-dialog-new-title">
             <Trans>Scheduled sync interval</Trans>

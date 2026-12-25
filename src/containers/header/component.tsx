@@ -158,7 +158,9 @@ const Header = (props: HeaderProps) => {
         return;
       }
       if (!isSyncRef.current && !isSyncingRef.current) {
-        const userInfo = await handleFetchUserInfo();
+        // GitHub sync works without a Koodo account; never probe Koodo user
+        // info for those users.
+        const userInfo = isAuthed ? await handleFetchUserInfo() : undefined;
         await handleCloudSyncRef.current(userInfo);
       }
     }, intervalMs);
@@ -232,7 +234,7 @@ const Header = (props: HeaderProps) => {
       !isSyncRef.current
     ) {
       ConfigService.setItem("isFinshReading", "yes");
-      let userInfo = await handleFetchUserInfo();
+      let userInfo = isAuthed ? await handleFetchUserInfo() : undefined;
       setIsSync(true);
       await handleCloudSync(userInfo);
       ConfigService.setItem("isFinshReading", "no");
@@ -355,6 +357,17 @@ const Header = (props: HeaderProps) => {
   const getCompareResult = async () => {
     let localSyncRecords = ConfigService.getAllSyncRecord();
     let cloudSyncRecords = await ConfigUtil.getCloudConfig("sync");
+    if (
+      ConfigService.getItem("defaultSyncOption") === "github" &&
+      Object.keys(localSyncRecords).length === 0 &&
+      Object.keys(cloudSyncRecords).length === 0
+    ) {
+      // GitHub sync does not require a Koodo account, so the usual
+      // login-triggered bootstrap never runs. When both sides are empty,
+      // mark the existing local library as pending upload first.
+      await generateSyncRecord();
+      localSyncRecords = ConfigService.getAllSyncRecord();
+    }
     return await SyncHelper.compareAll(
       localSyncRecords,
       cloudSyncRecords,
@@ -456,7 +469,8 @@ const Header = (props: HeaderProps) => {
         navigate("/manager/home");
         if (
           ConfigService.getReaderConfig("isFirstSync") !== "no" &&
-          ConfigService.getReaderConfig("isEnableKoodoSync") !== "yes"
+          ConfigService.getReaderConfig("isEnableKoodoSync") !== "yes" &&
+          ConfigService.getItem("defaultSyncOption") !== "github"
         ) {
           ConfigService.setReaderConfig("isFirstSync", "no");
           let config = await getCloudConfig(
@@ -521,6 +535,17 @@ const Header = (props: HeaderProps) => {
         ConfigService.getItem("defaultSyncOption")
       );
 
+      let syncService = ConfigService.getItem("defaultSyncOption");
+      if (isElectron && syncService === "github") {
+        // GitHub buffers all uploaded files and commits them as one atomic
+        // commit once the sync tasks have finished.
+        let tokenConfig = await getCloudConfig(syncService);
+        await window.electronAPI.invoke("cloud-flush", {
+          ...tokenConfig,
+          service: syncService,
+        });
+      }
+
       clearInterval(timerRef.current);
       setIsSync(false);
       let stats = await getTaskStats();
@@ -547,11 +572,21 @@ const Header = (props: HeaderProps) => {
       console.error(error);
       clearInterval(timerRef.current);
       setIsSync(false);
-      toast.error(
-        t("Sync failed") +
-          ": " +
-          (error instanceof Error ? error.message : String(error))
-      );
+      const message =
+        error instanceof Error ? error.message : String(error);
+      if (message.includes("GITHUB_REF_CONFLICT")) {
+        toast.error(
+          t(
+            "The sync repository was updated by another device, please sync again"
+          ),
+          {
+            id: "syncing",
+            duration: 6000,
+          }
+        );
+      } else {
+        toast.error(t("Sync failed") + ": " + message);
+      }
 
       return;
     }
@@ -889,7 +924,10 @@ const Header = (props: HeaderProps) => {
           <div
             className="setting-icon-container"
             onClick={async () => {
-              if (isAuthed) {
+              if (
+                isAuthed ||
+                ConfigService.getItem("defaultSyncOption") === "github"
+              ) {
                 if (!ConfigService.getItem("defaultSyncOption")) {
                   toast(
                     t(
@@ -901,7 +939,9 @@ const Header = (props: HeaderProps) => {
                   return;
                 }
                 setIsSync(true);
-                let userInfo = await handleFetchUserInfo();
+                let userInfo = isAuthed
+                  ? await handleFetchUserInfo()
+                  : undefined;
                 await handleCloudSync(userInfo);
               } else {
                 if (

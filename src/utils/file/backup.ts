@@ -69,15 +69,20 @@ export const backup = async (service: string): Promise<BackupResult> => {
       });
       let tokenConfig = await getCloudConfig(service);
 
-      return (await ipcRenderer.invoke("cloud-upload", {
+      let uploaded = await ipcRenderer.invoke("cloud-upload", {
         ...tokenConfig,
         fileName: "data.zip",
         service: service,
         type: "backup",
         storagePath: getStorageLocation(),
-      }))
-        ? "success"
-        : "failed";
+      });
+      if (uploaded && service === "github") {
+        uploaded = await ipcRenderer.invoke("cloud-flush", {
+          ...tokenConfig,
+          service: service,
+        });
+      }
+      return uploaded ? "success" : "failed";
     }
   } else {
     let blob: Blob | boolean = await backupFromStorage();

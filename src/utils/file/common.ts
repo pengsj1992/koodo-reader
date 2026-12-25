@@ -15,6 +15,7 @@ import toast from "react-hot-toast";
 import { Buffer } from "buffer";
 import i18n from "../../i18n";
 import BookUtil from "./bookUtil";
+import TokenService from "../storage/tokenService";
 import { isCustomRendererPlugin } from "../plugins/customPlugin";
 import { isBuiltinPluginKey } from "../plugins/catalog";
 declare var window: any;
@@ -297,15 +298,33 @@ export const getCloudConfig = (service: string): Promise<any> => {
 export const getCloudToken = async (service: string) => {
   if (configCache[service]) {
     return configCache[service];
-  } else {
-    let result = await decryptToken(service);
-    if (result.code !== 200) {
+  }
+  if (service === "github") {
+    // GitHub credentials stay on this device; never route them through Koodo's
+    // token encryption service.
+    let raw = await TokenService.getToken("github_token");
+    if (!raw) {
       return null;
     }
-    let config = JSON.parse(result.data.token);
-    configCache[service] = config;
-    return config;
+    try {
+      let config = JSON.parse(raw);
+      if (!config || !config.repo || !config.token) {
+        return null;
+      }
+      configCache[service] = config;
+      return config;
+    } catch (error) {
+      console.error("Failed to parse GitHub sync config:", error);
+      return null;
+    }
   }
+  let result = await decryptToken(service);
+  if (result.code !== 200) {
+    return null;
+  }
+  let config = JSON.parse(result.data.token);
+  configCache[service] = config;
+  return config;
 };
 export const removeCloudConfig = (service: string) => {
   delete configCache[service];
