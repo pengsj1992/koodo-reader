@@ -308,9 +308,14 @@ export const getCloudToken = async (service: string) => {
     }
     try {
       let config = JSON.parse(raw);
-      if (!config || !config.repo || !config.token) {
+      if (!config || !config.repo) {
         return null;
       }
+      const authMode = config.authMode || (config.token ? "token" : "ssh");
+      if (authMode === "token" && !config.token) {
+        return null;
+      }
+      config.authMode = authMode;
       configCache[service] = config;
       return config;
     } catch (error) {

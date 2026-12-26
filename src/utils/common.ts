@@ -1384,6 +1384,33 @@ export const testConnection = async (driveName: string, driveConfig: any) => {
   if (isElectron) {
     const ipcRenderer = window.electronAPI;
     const fs = window.electronAPI.fs;
+    if (
+      driveName === "github" &&
+      ((driveConfig && driveConfig.authMode) ||
+        (driveConfig && driveConfig.token ? "token" : "ssh")) === "ssh"
+    ) {
+      let result = await ipcRenderer.invoke("github-test", {
+        ...(driveConfig || {}),
+        authMode: "ssh",
+        service: "github",
+        storagePath: getStorageLocation(),
+      });
+      if (result && result.ok) {
+        toast.success(i18n.t("Connection successful"), {
+          id: "testing-connection-id",
+        });
+        return true;
+      }
+      toast.error(
+        i18n.t("Connection failed") +
+          (result && result.message ? ": " + result.message : ""),
+        {
+          id: "testing-connection-id",
+          duration: 6000,
+        }
+      );
+      return false;
+    }
     if (!fs.existsSync(getStorageLocation() + "/config")) {
       fs.mkdirSync(getStorageLocation() + "/config", { recursive: true });
     }

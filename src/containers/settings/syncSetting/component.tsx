@@ -106,6 +106,9 @@ const SyncSetting = () => {
   const setPartialState = (partial: Partial<SettingInfoState>) => {
     setState((prevState) => ({ ...prevState, ...partial }));
   };
+  const githubAuthMode =
+    state.driveConfig.authMode ||
+    (state.driveConfig.token ? "token" : "ssh");
 
   const handleRest = (_bool: boolean) => {
     toast.success(t("Change successful"));
@@ -538,6 +541,13 @@ const SyncSetting = () => {
   const handleConfirmDrive = async () => {
     let flag = true;
     for (let item of driveInputConfig[settingDrive]) {
+      if (
+        settingDrive === "github" &&
+        item.value === "token" &&
+        githubAuthMode !== "token"
+      ) {
+        continue;
+      }
       if (!state.driveConfig[item.value] && item.required) {
         toast.error(t("Missing parameters") + ": " + t(item.label));
         flag = false;
@@ -570,7 +580,11 @@ const SyncSetting = () => {
       let githubConfig = {
         repo: (state.driveConfig.repo || "").trim(),
         branch: (state.driveConfig.branch || "main").trim() || "main",
-        token: (state.driveConfig.token || "").trim(),
+        authMode: githubAuthMode,
+        token:
+          githubAuthMode === "token"
+            ? (state.driveConfig.token || "").trim()
+            : "",
       };
       // Store GitHub credentials locally via TokenService (safeStorage in
       // Electron) instead of Koodo's server-side token encryption.
@@ -802,7 +816,56 @@ const SyncSetting = () => {
           settingDrive === "mega" ||
           settingDrive === "s3compatible" ? (
             <>
-              {driveInputConfig[settingDrive].map((item) => {
+              {settingDrive === "github" && (
+                <div key="github-auth-mode">
+                  <select
+                    id="token-dialog-auth-mode-box"
+                    className="token-dialog-username-box"
+                    value={githubAuthMode}
+                    onChange={(e) => {
+                      setState((prevState) => ({
+                        ...prevState,
+                        driveConfig: {
+                          ...prevState.driveConfig,
+                          authMode: e.target.value,
+                        },
+                      }));
+                    }}
+                  >
+                    <option value="ssh">
+                      {t("SSH key (local git)")}
+                    </option>
+                    <option value="token">
+                      {t("Personal access token")}
+                    </option>
+                  </select>
+                  {githubAuthMode === "ssh" && (
+                    <div
+                      style={{
+                        marginTop: "5px",
+                        marginBottom: "2px",
+                        marginLeft: "2px",
+                        fontSize: "12px",
+                        opacity: 0.8,
+                      }}
+                    >
+                      {t(
+                        "Uses local git and your SSH key; requires git installed and ssh -T git@github.com to succeed"
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              {driveInputConfig[settingDrive]
+                .filter(
+                  (item) =>
+                    !(
+                      settingDrive === "github" &&
+                      item.value === "token" &&
+                      githubAuthMode !== "token"
+                    )
+                )
+                .map((item) => {
                 return (
                   <div key={item.value}>
                     <input

@@ -1253,6 +1253,8 @@
   "Repository": "仓库",
   "Branch": "分支",
   "Personal access token": "个人访问令牌",
+  "SSH key (local git)": "SSH 密钥（本地 git）",
+  "Uses local git and your SSH key; requires git installed and ssh -T git@github.com to succeed": "使用本地 git 和 SSH 密钥；需要已安装 git 且终端执行 ssh -T git@github.com 验证通过",
   "Fine-grained token scoped to this repository with Contents: Read and write permission": "仅授权该仓库（Contents: Read and write）的 fine-grained token",
   "The sync repository was updated by another device, please sync again": "同步仓库已被其他设备更新，请重新同步"
 }

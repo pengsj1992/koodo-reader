@@ -1255,6 +1255,8 @@
   "Repository": "Repository",
   "Branch": "Branch",
   "Personal access token": "Personal access token",
+  "SSH key (local git)": "SSH key (local git)",
+  "Uses local git and your SSH key; requires git installed and ssh -T git@github.com to succeed": "Uses local git and your SSH key; requires git installed and ssh -T git@github.com to succeed",
   "Fine-grained token scoped to this repository with Contents: Read and write permission": "Fine-grained token scoped to this repository with Contents: Read and write permission",
   "The sync repository was updated by another device, please sync again": "The sync repository was updated by another device, please sync again"
 }

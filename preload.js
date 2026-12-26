@@ -13,6 +13,7 @@ const INVOKE_CHANNELS = new Set([
   "cloud-upload",
   "cloud-download",
   "cloud-flush",
+  "github-test",
   "cloud-progress",
   "picker-download",
   "picker-progress",

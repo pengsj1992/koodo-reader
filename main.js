@@ -485,21 +485,27 @@ const getDBConnection = (dbName, storagePath, sqlStatement) => {
 const getSyncUtil = async (config, isUseCache = true) => {
   if (config && config.service === "github") {
     const GithubSyncUtil = require("./src/utils/main/github-sync-util");
+    const GithubSshSyncUtil = require("./src/utils/main/github-ssh-sync-util");
+    const authMode = config.authMode || (config.token ? "token" : "ssh");
     const nextConfig = {
       ...config,
+      authMode,
       storagePath: config.storagePath || dataPath,
+      syncCachePath: config.syncCachePath || path.join(dirPath, "github-sync-cache"),
     };
     const cached = syncUtilCache[config.service];
     if (
       !isUseCache ||
       !cached ||
       !cached.config ||
+      cached.config.authMode !== authMode ||
       cached.config.token !== nextConfig.token ||
       cached.config.repo !== nextConfig.repo ||
       cached.config.branch !== nextConfig.branch
     ) {
       if (cached) cached.clearQueue();
-      syncUtilCache[config.service] = new GithubSyncUtil(nextConfig);
+      const SyncUtilClass = authMode === "ssh" ? GithubSshSyncUtil : GithubSyncUtil;
+      syncUtilCache[config.service] = new SyncUtilClass(nextConfig);
     }
     return syncUtilCache[config.service];
   }
@@ -1364,6 +1370,27 @@ const createMainWin = () => {
       return await syncUtil.flush();
     }
     return true;
+  });
+
+  ipcMain.handle("github-test", async (event, config) => {
+    try {
+      const syncUtil = await getSyncUtil(
+        { ...config, service: "github" },
+        false
+      );
+      if (syncUtil && typeof syncUtil.testConnection === "function") {
+        return await syncUtil.testConnection();
+      }
+      return {
+        ok: false,
+        message: "Connection test is only available for GitHub SSH mode",
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
   });
 
   ipcMain.handle("clear-tts", async (event, config) => {
