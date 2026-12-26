@@ -1,6 +1,5 @@
 const fsp = require("fs/promises");
 const path = require("path");
-const crypto = require("crypto");
 
 const DEFAULT_API_BASE = "https://openapi.alipan.com";
 const DEFAULT_REMOTE_DIR = "/KoodoReader";
@@ -124,18 +123,6 @@ const cleanFileName = (value) => {
   return relative;
 };
 
-const sha1Hex = (buffer) =>
-  crypto.createHash("sha1").update(buffer).digest("hex");
-const md5Hex = (value) =>
-  crypto.createHash("md5").update(value).digest("hex");
-
-const getProofCode = (buffer, accessToken) => {
-  if (!buffer || buffer.length === 0) return "";
-  const hash = md5Hex(accessToken || "");
-  const index = Number(BigInt("0x" + hash.slice(0, 16)) % BigInt(buffer.length));
-  const end = Math.min(index + 8, buffer.length);
-  return buffer.subarray(index, end).toString("base64");
-};
 
 const decodeJwtExpiry = (token) => {
   try {
@@ -758,11 +745,8 @@ class AliyunDriveSyncUtil {
 
   async uploadBufferToFolder(buffer, folderId, fileName) {
     const driveId = await this.getDriveId();
-    const accessToken = await this.ensureAccessToken();
-    const partCount = Math.max(1, Math.ceil(buffer.length / this.partSizeBytes || 0));
+    const partCount = Math.max(1, Math.ceil(buffer.length / this.partSizeBytes));
     const partSize = this.partSizeBytes;
-    const sha1 = sha1Hex(buffer);
-    const proof = getProofCode(buffer, accessToken);
     const now = new Date();
     const nowString = now.toISOString().replace(/\.\d{3}Z$/, ".000Z");
     const createBody = {
@@ -773,11 +757,6 @@ class AliyunDriveSyncUtil {
       check_name_mode: "ignore",
       local_modified_at: nowString,
       local_created_at: nowString,
-      size: buffer.length,
-      content_hash: sha1,
-      content_hash_name: "sha1",
-      proof_version: "v1",
-      proof_code: proof,
       part_info_list: Array.from({ length: partCount }, (_, index) => ({
         part_number: index + 1,
       })),
