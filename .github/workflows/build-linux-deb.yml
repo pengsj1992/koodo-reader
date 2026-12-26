@@ -35,6 +35,11 @@ jobs:
       - name: Build deb package
         run: npx electron-builder --linux deb --x64 --publish never
 
+      - name: Inspect deb package
+        run: |
+          ls -lh dist/*.deb
+          dpkg-deb -f dist/*.deb Package Version Architecture
+
       - name: Upload deb artifact
         uses: actions/upload-artifact@v4
         with:
