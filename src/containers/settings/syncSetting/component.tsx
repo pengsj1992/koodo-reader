@@ -48,6 +48,7 @@ import Book from "../../../models/Book";
 import ConfigUtil from "../../../utils/file/configUtil";
 import TokenService from "../../../utils/storage/tokenService";
 import { useAppStore } from "../../../store/useAppStore";
+import AliyunDriveSetting from "../aliyunSetting";
 
 export interface SettingInfoState {
   isKeepLocal: boolean;
@@ -1129,6 +1130,7 @@ const SyncSetting = () => {
           </div>
         </div>
       )}
+      <AliyunDriveSetting />
       <div className="setting-dialog-new-title">
         <Trans>Default sync option</Trans>
         <select

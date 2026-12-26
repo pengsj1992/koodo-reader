@@ -323,6 +323,24 @@ export const getCloudToken = async (service: string) => {
       return null;
     }
   }
+  if (service === "aliyun") {
+    // Aliyun Drive document credentials are local-only and may be refreshed
+    // by the main process during sync, so always read the latest value.
+    let raw = await TokenService.getToken("aliyun_token");
+    if (!raw) {
+      return null;
+    }
+    try {
+      let config = JSON.parse(raw);
+      if (!config || (!config.refreshToken && !config.accessToken)) {
+        return null;
+      }
+      return config;
+    } catch (error) {
+      console.error("Failed to parse Aliyun Drive config:", error);
+      return null;
+    }
+  }
   let result = await decryptToken(service);
   if (result.code !== 200) {
     return null;
@@ -330,6 +348,12 @@ export const getCloudToken = async (service: string) => {
   let config = JSON.parse(result.data.token);
   configCache[service] = config;
   return config;
+};
+export const getAliyunDocConfig = async () => {
+  if (typeof window === "undefined" || !window.electronAPI) {
+    return null;
+  }
+  return await getCloudToken("aliyun");
 };
 export const removeCloudConfig = (service: string) => {
   delete configCache[service];

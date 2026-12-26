@@ -483,6 +483,46 @@ const getDBConnection = (dbName, storagePath, sqlStatement) => {
   return dbConnection[dbName];
 };
 const getSyncUtil = async (config, isUseCache = true) => {
+  if (config && config.service === "aliyun") {
+    const AliyunDriveSyncUtil = require("./src/utils/main/aliyun-drive-util");
+    const nextConfig = {
+      ...config,
+      service: "aliyun",
+      storagePath: config.storagePath || dataPath,
+    };
+    // Tokens are refreshed inside the cached provider and persisted by
+    // onTokenUpdate; cloud-close clears the cache when the user saves a new
+    // configuration, so token rotation must not recreate the provider.
+    const cacheKey = [
+      nextConfig.apiBase || "",
+      nextConfig.remoteDir || "",
+      nextConfig.clientId || "",
+      nextConfig.clientSecret || "",
+      nextConfig.storagePath || "",
+    ].join("|");
+    const createUtil = () =>
+      new AliyunDriveSyncUtil({
+        ...nextConfig,
+        onTokenUpdate: async (updated) => {
+          try {
+            await setStoredToken("aliyun_token", JSON.stringify(updated));
+          } catch (error) {
+            console.error("Failed to persist Aliyun Drive token:", error);
+          }
+        },
+      });
+    if (!isUseCache) {
+      return createUtil();
+    }
+    const cached = syncUtilCache.aliyun;
+    if (!cached || cached.__cacheKey !== cacheKey) {
+      if (cached) cached.clearQueue();
+      const util = createUtil();
+      util.__cacheKey = cacheKey;
+      syncUtilCache.aliyun = util;
+    }
+    return syncUtilCache.aliyun;
+  }
   if (config && config.service === "github") {
     const GithubSyncUtil = require("./src/utils/main/github-sync-util");
     const GithubSshSyncUtil = require("./src/utils/main/github-ssh-sync-util");
@@ -522,6 +562,17 @@ const removeSyncUtil = (config) => {
   }
 };
 const getPickerUtil = async (config, isUseCache = true) => {
+  if (config && config.service === "aliyun") {
+    const drive = await getSyncUtil({ ...config, service: "aliyun" }, true);
+    return {
+      listFileInfos: (currentPath) => drive.listPickerFiles(currentPath),
+      getDownloadedSize: () => drive.getDownloadedSize(),
+      remote: {
+        downloadFile: (sourcePath, destPath) =>
+          drive.downloadRemoteFileToPath(sourcePath, destPath),
+      },
+    };
+  }
   if (!isUseCache || !pickerUtilCache[config.service]) {
     const { SyncUtil } = await import("./src/assets/lib/kookit-extra.min.mjs");
     pickerUtilCache[config.service] = new SyncUtil(config.service, config);
@@ -641,6 +692,41 @@ const decrypt = (encryptedText, key) => {
     result += String.fromCharCode(charCode);
   }
   return result;
+};
+const readStoredTokens = async () => {
+  const encrypted = store.get("encryptedToken");
+  if (!encrypted) return {};
+  try {
+    let fingerprint = await getFingerprint();
+    let decrypted = decrypt(encrypted, fingerprint);
+    if (!(decrypted.startsWith("{") && decrypted.endsWith("}"))) {
+      try {
+        const { safeStorage } = require("electron");
+        decrypted = safeStorage.decryptString(
+          Buffer.from(encrypted, "base64")
+        );
+        store.set("encryptedToken", encrypt(decrypted, fingerprint));
+      } catch (error) {
+        console.error("Decryption failed:", error);
+        return {};
+      }
+    }
+    const parsed = JSON.parse(decrypted);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (error) {
+    console.error("Failed to read token store:", error);
+    return {};
+  }
+};
+const setStoredToken = async (key, value) => {
+  const tokens = await readStoredTokens();
+  if (value === undefined || value === null) {
+    delete tokens[key];
+  } else {
+    tokens[key] = value;
+  }
+  const fingerprint = await getFingerprint();
+  store.set("encryptedToken", encrypt(JSON.stringify(tokens), fingerprint));
 };
 // Helper to check if two rectangles intersect (for partial visibility)
 const rectanglesIntersect = (rect1, rect2) => {
@@ -1370,6 +1456,34 @@ const createMainWin = () => {
       return await syncUtil.flush();
     }
     return true;
+  });
+
+  ipcMain.handle("aliyun-test", async (event, config) => {
+    try {
+      const syncUtil = await getSyncUtil(
+        { ...(config || {}), service: "aliyun" },
+        false
+      );
+      return await syncUtil.testConnection();
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
+  ipcMain.handle("aliyun-oauth-exchange", async (event, config) => {
+    try {
+      const { exchangeAliyunOAuthCode } = require("./src/utils/main/aliyun-drive-util");
+      const result = await exchangeAliyunOAuthCode(config || {});
+      return { ok: true, ...result };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
   });
 
   ipcMain.handle("github-test", async (event, config) => {

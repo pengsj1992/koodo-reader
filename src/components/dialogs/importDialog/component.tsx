@@ -7,7 +7,10 @@ import { Trans } from "react-i18next";
 import { useAppStore } from "../../../store/useAppStore";
 import toast from "react-hot-toast";
 import { isElectron } from "react-device-detect";
-import { getCloudConfig } from "../../../utils/file/common";
+import {
+  getCloudConfig,
+  getAliyunDocConfig,
+} from "../../../utils/file/common";
 import SyncService from "../../../utils/storage/syncService";
 import {
   getServerRegion,
@@ -107,22 +110,46 @@ const ImportDialog = () => {
     }
     setState((prev) => ({ ...prev, currentDrive: event.target.value }));
   };
+  const handleSelectAliyunDocs = async () => {
+    const config = await getAliyunDocConfig();
+    if (!config) {
+      toast(t("Please configure Aliyun Drive documents in Sync and backup settings first"));
+      handleSetting(true);
+      handleSettingMode("sync");
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      currentDrive: "aliyun",
+      currentPath: "",
+      currentFileList: [],
+      selectedFileList: [],
+    }));
+    listFolder("aliyun", "");
+  };
   const listFolder = async (drive: string, path: string) => {
     setState((prev) => ({ ...prev, isWaitList: true }));
     let fileInfoList = [];
-    if (isElectron) {
-      const ipcRenderer = window.electronAPI;
-      let tokenConfig = await getCloudConfig(drive);
-      fileInfoList = await ipcRenderer.invoke("picker-list", {
-        ...tokenConfig,
-        baseFolder: "",
-        service: drive,
-        currentPath: path,
-        storagePath: getStorageLocation(),
-      });
-    } else {
-      let pickerUtil = await SyncService.getPickerUtil(drive);
-      fileInfoList = await pickerUtil.listFileInfos(path);
+    try {
+      if (isElectron) {
+        const ipcRenderer = window.electronAPI;
+        let tokenConfig = await getCloudConfig(drive);
+        fileInfoList = await ipcRenderer.invoke("picker-list", {
+          ...tokenConfig,
+          baseFolder: "",
+          service: drive,
+          currentPath: path,
+          storagePath: getStorageLocation(),
+        });
+      } else {
+        let pickerUtil = await SyncService.getPickerUtil(drive);
+        fileInfoList = await pickerUtil.listFileInfos(path);
+      }
+    } catch (error) {
+      fileInfoList = [];
+      toast.error(
+        error instanceof Error ? error.message : String(error)
+      );
     }
     setState((prev) => ({
       ...prev,
@@ -160,31 +187,55 @@ const ImportDialog = () => {
     });
     let destPath = "temp/" + item.path.split("/").pop();
     let file: any = null;
-    if (isElectron) {
-      const fs = window.electronAPI.fs;
-      const path = window.electronAPI.path;
-      const dataPath = getStorageLocation() || "";
-      const ipcRenderer = window.electronAPI;
-      let tokenConfig = await getCloudConfig(stateRef.current.currentDrive);
-      if (!fs.existsSync(path.join(dataPath, "temp"))) {
-        fs.mkdirSync(path.join(dataPath, "temp"), {
-          recursive: true,
-        });
-      }
-      let timer = showDownloadProgress(
-        stateRef.current.currentDrive,
-        "picker",
-        item.size,
-        "offline-book-import"
-      );
-      await ipcRenderer.invoke("picker-download", {
-        ...tokenConfig,
-        baseFolder: "",
-        sourcePath: item.path.substring(1),
-        destPath: destPath,
-        service: stateRef.current.currentDrive,
-        storagePath: dataPath,
-      });
+      if (isElectron) {
+        const fs = window.electronAPI.fs;
+        const path = window.electronAPI.path;
+        const dataPath = getStorageLocation() || "";
+        const ipcRenderer = window.electronAPI;
+        let tokenConfig = await getCloudConfig(stateRef.current.currentDrive);
+        if (!tokenConfig || Object.keys(tokenConfig).length === 0) {
+          toast.dismiss("offline-book-import");
+          toast.error(
+            stateRef.current.currentDrive === "aliyun"
+              ? t(
+                  "Please configure Aliyun Drive documents in Sync and backup settings first"
+                )
+              : t(
+                  "Please add data source in the setting-Sync and backup first"
+                )
+          );
+          return;
+        }
+        if (!fs.existsSync(path.join(dataPath, "temp"))) {
+          fs.mkdirSync(path.join(dataPath, "temp"), {
+            recursive: true,
+          });
+        }
+        let timer = showDownloadProgress(
+          stateRef.current.currentDrive,
+          "picker",
+          item.size,
+          "offline-book-import"
+        );
+        try {
+          await ipcRenderer.invoke("picker-download", {
+            ...tokenConfig,
+            baseFolder: "",
+            sourcePath: item.path.substring(1),
+            destPath: destPath,
+            service: stateRef.current.currentDrive,
+            storagePath: dataPath,
+          });
+        } catch (error) {
+          clearInterval(timer);
+          toast.dismiss("offline-book-import");
+          toast.error(
+            t("Download failed") +
+              ": " +
+              (error instanceof Error ? error.message : String(error))
+          );
+          return;
+        }
       clearInterval(timer);
       toast.dismiss("offline-book-import");
       const buffer = fs.readFileSync(path.join(dataPath, destPath));
@@ -481,6 +532,18 @@ const ImportDialog = () => {
                   <span className="icon-dropdown import-dialog-more-file"></span>
                 </div>
               ))}
+            {isElectron && (
+              <div
+                key="aliyun-documents"
+                className="cloud-drive-item"
+                onClick={handleSelectAliyunDocs}
+              >
+                <span className="cloud-drive-label">
+                  {t("Aliyun Drive (documents)")}
+                </span>
+                <span className="icon-dropdown import-dialog-more-file"></span>
+              </div>
+            )}
           </>
         )}
         {state.currentDrive !== "" &&

@@ -1,0 +1,54 @@
+.aliyun-doc-setting {
+  margin-bottom: 20px;
+}
+.aliyun-doc-status {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.aliyun-doc-field {
+  margin-left: 25px;
+  margin-right: 25px;
+  margin-bottom: 10px;
+}
+.aliyun-doc-label {
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 6px;
+}
+.aliyun-doc-field .token-dialog-username-box {
+  margin-top: 5px;
+}
+.aliyun-doc-note {
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.75;
+  margin-top: 4px;
+  margin-left: 2px;
+}
+.aliyun-doc-hint {
+  margin-left: 25px;
+  margin-right: 25px;
+  margin-bottom: 10px;
+}
+.aliyun-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 10px 25px 14px;
+}
+.aliyun-doc-actions .voice-add-confirm,
+.aliyun-doc-actions .voice-add-cancel {
+  float: none;
+  margin-right: 0;
+}
+.aliyun-doc-subtitle {
+  margin-top: 14px;
+}
+.aliyun-doc-loading {
+  margin: 10px 25px;
+  font-size: 13px;
+  opacity: 0.75;
+}

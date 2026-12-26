@@ -9,7 +9,7 @@ import { CommonTool } from "../../assets/lib/kookit-extra-browser.min";
 import DatabaseService from "../storage/databaseService";
 import Book from "../../models/Book";
 import i18n from "../../i18n";
-import { getCloudConfig } from "./common";
+import { getCloudConfig, getAliyunDocConfig } from "./common";
 import CoverUtil from "./coverUtil";
 import { LocalFileManager } from "./localFile";
 import TokenService from "../storage/tokenService";
@@ -262,10 +262,17 @@ class BookUtil {
       )) &&
       !(await this.isBookExist("cache-" + book.key, "zip", book.path))
     ) {
-      if (!ConfigService.getItem("defaultSyncOption")) {
-        toast(
-          i18n.t("Please add data source in the setting-Sync and backup first")
-        );
+      const cloudTarget = await BookUtil.getBookCloudTarget();
+      if (!cloudTarget) {
+        if (!ConfigService.getItem("defaultSyncOption")) {
+          toast(
+            i18n.t("Please add data source in the setting-Sync and backup first")
+          );
+        } else {
+          toast.error(i18n.t("Book not exists"), {
+            id: toastId,
+          });
+        }
         BookUtil.startNextDownload();
         return;
       }
@@ -273,12 +280,9 @@ class BookUtil {
         id: toastId,
         position: "bottom-center",
       });
-      if (
-        (await TokenService.getToken("is_authed")) === "yes" &&
-        (await this.isBookExistInCloud(book.key))
-      ) {
+      if (await this.isBookExistInCloud(book.key)) {
         let timer = showDownloadProgress(
-          ConfigService.getItem("defaultSyncOption") || "",
+          cloudTarget.service,
           "cloud",
           book.size,
           toastId
@@ -287,10 +291,12 @@ class BookUtil {
         clearInterval(timer);
         toast.dismiss(toastId);
 
-        let covers = await CoverUtil.getCloudCoverList();
-        for (let cover of covers) {
-          if (cover.startsWith(book.key)) {
-            await CoverUtil.downloadCover(cover);
+        if (cloudTarget.service !== "aliyun") {
+          let covers = await CoverUtil.getCloudCoverList();
+          for (let cover of covers) {
+            if (cover.startsWith(book.key)) {
+              await CoverUtil.downloadCover(cover);
+            }
           }
         }
 
@@ -308,7 +314,10 @@ class BookUtil {
             toast.error(i18n.t("Download failed"), {
               id: toastId,
             });
-            if (ConfigService.getItem("defaultSyncOption") === "adrive") {
+            if (
+              ConfigService.getItem("defaultSyncOption") === "adrive" ||
+              cloudTarget.service === "aliyun"
+            ) {
               toast.error(
                 i18n.t(
                   "Aliyun Drive imposes strict limits on concurrent downloads. It is recommended that you wait 10 seconds before attempting to download again."
@@ -395,15 +404,37 @@ class BookUtil {
       window.location.reload();
     }
   }
-  static async isBookExistInCloud(key: string) {
+  static async getBookCloudTarget() {
+    if (isElectron) {
+      let aliyunConfig = await getAliyunDocConfig();
+      if (aliyunConfig) {
+        return { service: "aliyun", config: aliyunConfig };
+      }
+    }
+    let isAuthed = await TokenService.getToken("is_authed");
+    if (isAuthed !== "yes") {
+      return null;
+    }
     let service = ConfigService.getItem("defaultSyncOption");
     if (!service) {
+      return null;
+    }
+    let config = await getCloudConfig(service);
+    if (!config || Object.keys(config).length === 0) {
+      return null;
+    }
+    return { service, config };
+  }
+  static async isBookExistInCloud(key: string) {
+    let target = await BookUtil.getBookCloudTarget();
+    if (!target) {
       return false;
     }
+    let service = target.service;
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
 
-      let tokenConfig = await getCloudConfig(service);
+      let tokenConfig = target.config;
 
       return await ipcRenderer.invoke("cloud-exist", {
         ...tokenConfig,
@@ -452,14 +483,15 @@ class BookUtil {
     }
   }
   static async downloadBook(key: string, format: string) {
-    let service = ConfigService.getItem("defaultSyncOption");
-    if (!service) {
-      return;
+    let target = await BookUtil.getBookCloudTarget();
+    if (!target) {
+      return false;
     }
+    let service = target.service;
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
 
-      let tokenConfig = await getCloudConfig(service);
+      let tokenConfig = target.config;
 
       let result = await ipcRenderer.invoke("cloud-download", {
         ...tokenConfig,
@@ -491,18 +523,15 @@ class BookUtil {
     if (key.startsWith("cache")) {
       return;
     }
-    let isAuthed = await TokenService.getToken("is_authed");
-    if (isAuthed !== "yes") {
+    let target = await BookUtil.getBookCloudTarget();
+    if (!target) {
       return;
     }
-    let service = ConfigService.getItem("defaultSyncOption");
-    if (!service) {
-      return;
-    }
+    let service = target.service;
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
 
-      let tokenConfig = await getCloudConfig(service);
+      let tokenConfig = target.config;
       let result = await ipcRenderer.invoke("cloud-upload", {
         ...tokenConfig,
         fileName: key + "." + format.toLowerCase(),
@@ -536,18 +565,15 @@ class BookUtil {
     }
   }
   static async deleteCloudBook(key: string, format: string) {
-    let isAuthed = await TokenService.getToken("is_authed");
-    if (isAuthed !== "yes") {
+    let target = await BookUtil.getBookCloudTarget();
+    if (!target) {
       return;
     }
-    let service = ConfigService.getItem("defaultSyncOption");
-    if (!service) {
-      return;
-    }
+    let service = target.service;
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
 
-      let tokenConfig = await getCloudConfig(service);
+      let tokenConfig = target.config;
 
       await ipcRenderer.invoke("cloud-delete", {
         ...tokenConfig,
@@ -614,14 +640,15 @@ class BookUtil {
     return fileList;
   }
   static async getCloudBookList() {
-    let service = ConfigService.getItem("defaultSyncOption");
-    if (!service) {
+    let target = await BookUtil.getBookCloudTarget();
+    if (!target) {
       return [];
     }
+    let service = target.service;
     if (isElectron) {
       const ipcRenderer = window.electronAPI;
 
-      let tokenConfig = await getCloudConfig(service);
+      let tokenConfig = target.config;
 
       return await ipcRenderer.invoke("cloud-list", {
         ...tokenConfig,

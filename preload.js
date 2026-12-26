@@ -14,6 +14,8 @@ const INVOKE_CHANNELS = new Set([
   "cloud-download",
   "cloud-flush",
   "github-test",
+  "aliyun-test",
+  "aliyun-oauth-exchange",
   "cloud-progress",
   "picker-download",
   "picker-progress",
